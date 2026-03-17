@@ -195,8 +195,8 @@
                                     new-rules)
            a-machine))
 
-         ;(displayln (sm-graph a-machine)) ;<- this will display the transition diagram of the given machine
-         ;(displayln (sm-graph machine-with-states-that-reach-finals)) ;<- this is the refactored machine
+         (displayln (sm-graph a-machine)) ;<- this will display the transition diagram of the given machine
+         (displayln (sm-graph machine-with-states-that-reach-finals)) ;<- this is the refactored machine
          
          (define state&its-machine (make-hash))
          
@@ -217,8 +217,8 @@
                                     (list symb)
                                     (first rules&states)))
 
-             ;(displayln (sm-graph machine-only-paths-to-first-los)) ;<- this will display all the regular expressions of the states
-             ;(displayln (printable-regexp (simplify-regexp (fsa->regexp machine-only-paths-to-first-los))))
+             (displayln (sm-graph machine-only-paths-to-first-los)) ;<- this will display all the regular expressions of the states
+             (displayln (printable-regexp (simplify-regexp (fsa->regexp machine-only-paths-to-first-los))))
              
              
              (hash-set! state&its-machine symb (simplify-regexp (fsa->regexp machine-only-paths-to-first-los))))
