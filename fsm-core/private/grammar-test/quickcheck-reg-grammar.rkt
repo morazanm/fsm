@@ -16,12 +16,14 @@
          "../sm-getters.rkt"
          "../grammar-getters.rkt")
 
-(provide quickcheck-invs-rg)
+(provide quickcheck-invs-rg
+         translate-regexp
+         rg->regexp)
 
 ;; rg boolean (listof (listof nt inv)) -> hashtable
 ;; Purpose: To return a hashtable of all regular expressions that
 ;;          can be made from the given rg
-(define (get-all-regexp a-rg-grammar dead-state-removal? a-loi)
+(define (get-all-regexp a-rg-grammar a-loi)
   ;; have to get all the nts that are being tested, then get the rgexps for those nts, then add everything to a ht
   (define nts-being-tested (map (λ (inv-pair) (first inv-pair)) a-loi)) ;<- gets all the nts that have to be tested
 
@@ -98,23 +100,23 @@
 
 ;; nt regexp invariant natnum -> void throw error
 ;; Purpose: To test if a word generated from the given regexp holds for the invariant of the nt
-(define (testing-function state regexp inv tests)
+(define (testing-function nt regexp inv tests)
   (check-property
    (make-config #:tests tests)
-   (property #:name (format "~a-invariant" state)
+   (property #:name (format "~a-invariant" nt)
              ([generated-word (gen:map (translate-regexp regexp) flatten)])
              (inv generated-word))))
 
 
-;; rg (listof (state invariant)) natnum -> void throw error 
+;; rg (listof (nt invariant)) natnum -> void throw error 
 ;; Purpose: To quickcheck the invariants of the nts of the given regular grammar
-(define (quickcheck-invs-rg machine los&inv tests dead-state-removal?)
-  (define los&regexp (get-all-regexp machine dead-state-removal? los&inv))
-  (define los&inv-only-states-that-reach-finals
-    (filter (λ (s&inv) (hash-has-key? los&regexp (car s&inv))) los&inv))
+(define (quickcheck-invs-rg rg lont&inv tests)
+  (define lont&regexp (get-all-regexp rg lont&inv))
+  (define lont&inv-only-nts-that-reach-start
+    (filter (λ (nt&inv) (hash-has-key? lont&regexp (car nt&inv))) lont&inv))
   (for ([inv (in-list
-              los&inv-only-states-that-reach-finals)])
-    (testing-function (car inv) (hash-ref los&regexp (car inv)) (cadr inv) tests)))
+              lont&inv-only-nts-that-reach-start)])
+    (testing-function (car inv) (hash-ref lont&regexp (car inv)) (cadr inv) tests)))
 
 
 

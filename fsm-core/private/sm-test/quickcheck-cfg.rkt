@@ -5,20 +5,10 @@
          data/queue
          rackcheck
          racket/require
-         "../regexp.rkt"
-         "../fsa.rkt"
-         "../sm-getters.rkt"
-         "../../../sm-graph.rkt"
-         "../rg-constructors.rkt"
-         "../regular-grammar.rkt"
          "../constants.rkt"
-         "../fsa.rkt"
          "../misc.rkt"
-         "../sm-getters.rkt"
-         "../grammar-getters.rkt"
          "../cfg-struct.rkt"
          "../cfg-constructors.rkt"
-         "../pda.rkt"
          "../cfe-constructors/context-free-expressions-constructors.rkt"
          "../cfe-constructors/construct-cfe-macro.rkt"
          (for-syntax racket/base
@@ -43,15 +33,14 @@
           (λ (name)
             (cond [(regexp-match #rx"^unsafe-" name) (regexp-replace #rx"unsafe-" name "")]
                   [else name]))
-          "../testing-utils/unsafe-struct-accessors.rkt")
-         "../../../sm-graph.rkt")
+          "../testing-utils/unsafe-struct-accessors.rkt"))
 
-;(provide quickcheck-invs-cfg)
+(provide quickcheck-invs-cfg)
 
 ;; cfg boolean (listof (listof nt inv)) -> hashtable
 ;; Purpose: To return a hashtable of all context-free expressions that
 ;;          can be made from the given cfg
-(define (get-all-cfgexp a-cfg dead-state-removal? a-loi)
+(define (get-all-cfgexp a-cfg a-loi)
   ;; have to get all the nts that are being tested, then get the cfexp for those nts, then add everything to a ht
   (define nts-being-tested (map (λ (inv-pair) (first inv-pair)) a-loi)) ;<- gets all the nts that have to be tested
 
@@ -64,10 +53,10 @@
 ;; cfg nonterminal -> cfexp
 ;; purpose: to return a context-free expression for the given nonterminal from the given grammar
 (define (cfg->cfexp a-cfg new-start)
-  (define old-nts (list->seteq (cons EMP (cfg-get-v a-cfg))))
+  (define old-nts (list->seteq (cfg-get-v a-cfg) #;(cons EMP (cfg-get-v a-cfg))))
   (define new-rules (mutable-set))
   (define new-nts (mutable-seteq))
-
+  
   (define all-rules (cfg-get-rules a-cfg))
  
   ;; adds all the given nts rules and new nts to the set
@@ -189,22 +178,21 @@
 ;; Purpose: To translate the given cfexp into a generator, that generates
 ;;          words that are in the language in the context-free expression
 (define (translate-cfexp cfexp)
-  (cond [(equal? null-cfexp cfexp)
+  (cond [(null-cfexp? cfexp)
          (error "cannot generate a word for the null-cfexp")]
         [(singleton-cfexp? cfexp)
          (gen:const (string->symbol (singleton-cfexp-a cfexp)))]
         [(concat-cfexp? cfexp)
-         (apply gen:tuple (apply translate-cfexp (vector->list (concat-cfexp-cfes cfexp))))] 
+         (apply gen:tuple (map translate-cfexp (vector->list (concat-cfexp-cfes cfexp))))] 
+        [(box? cfexp) (translate-cfexp (unbox cfexp))]
         [(union-cfexp? cfexp)
-         (gen:choice (vector->list (union-cfexp-cfes cfexp)))]
+         (gen:delay (apply gen:choice (map translate-cfexp (vector->list (union-cfexp-cfes cfexp)))))]
         [(kleenestar-cfexp? cfexp)
          (gen:bind (gen:integer-in 0 MAX-KLEENE-LENGTH)
                    (λ (x) (gen:list (translate-cfexp (kleenestar-cfexp-c1 cfexp))
                                     #:max-length x)))]
         [(empty-cfexp? cfexp)
          (gen:const '())]))
-
-
 
 ;; nt regexp invariant natnum -> void throw error
 ;; Purpose: To test if a word generated from the given regexp holds for the invariant of the nt
@@ -213,13 +201,14 @@
    (make-config #:tests tests)
    (property #:name (format "~a-invariant" state)
              ([generated-word (gen:map (translate-cfexp cfexp) flatten)])
-             (inv generated-word))))
+             (inv generated-word)
+             )))
 
 
 ;; cfg (listof (state invariant)) natnum -> void throw error 
 ;; Purpose: To quickcheck the invariants of the nts of the given context-free grammar
-(define (quickcheck-invs-cfg a-cfg los&inv tests dead-state-removal?)
-  (define los&regexp (get-all-cfgexp a-cfg dead-state-removal? los&inv))
+(define (quickcheck-invs-cfg a-cfg los&inv tests)
+  (define los&regexp (get-all-cfgexp a-cfg los&inv))
   (define los&inv-only-states-that-reach-finals
     (filter (λ (s&inv) (hash-has-key? los&regexp (car s&inv))) los&inv))
   (for ([inv (in-list
@@ -228,23 +217,12 @@
 
 
 
-
-;; syntactic categories
-;; S: word is a palindrome
-(define palindrome
-  (make-cfg '(S)
-            '(a b)
-            `((S ,ARROW ,EMP)
-              (S ,ARROW aSa)
-              (S ,ARROW bSb)
-              (S ,ARROW a)
-              (S ,ARROW b))
-            'S))
-
-(define (S-INV w)
-  (equal? w (reverse w)))
+(define cfg-example (make-cfe ([L (union-cfexp (concat-cfexp (singleton-cfexp "a") L (singleton-cfexp "b"))
+                                               (empty-cfexp))])
+                              L))
 
 
-(make-cfe ([L (union-cfexp (concat-cfexp (singleton-cfexp "a") L (singleton-cfexp "b"))
-                           (empty-cfexp))])
-          L)
+
+
+
+

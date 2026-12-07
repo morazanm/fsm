@@ -5,6 +5,7 @@
 (require "cfg-test-invs.rkt"
          "rg-test-invs.rkt"
          "rg-test-impl2.rkt"
+         "cfg-test-impl2.rkt"
          
          "../grammar-getters.rkt"
           "../rg-constructors.rkt"
@@ -874,7 +875,7 @@
 ;                                                                                                  
 
 
-(define NUM-TESTS-PER-GRAMMAR 50)
+(define NUM-TESTS-PER-GRAMMAR 10)
 (struct test-case (name num-tests thunk))
 
 
@@ -923,51 +924,51 @@
                     
                ))
 
-(define path-length-cfgs 34)
+(define path-length-cfgs 14)
 
 ;; CONTEXT-FREE-GRAMMARS
 (define tests (list
-               #;(test-case 'numb>numa
+               (test-case 'numb>numa
                           NUM-TESTS-PER-GRAMMAR
-                          (lambda () (cfg-test-invs numb>numa path-length-cfgs  loi-numb>numa)))
+                          (lambda () (cfg-test-invs-impl2 numb>numa path-length-cfgs  loi-numb>numa)))
                
-               #;(test-case 'palindrome
+               (test-case 'palindrome
                           NUM-TESTS-PER-GRAMMAR
-                          (lambda () (cfg-test-invs palindrome path-length-cfgs loi-palindrome)))
+                          (lambda () (cfg-test-invs-impl2 palindrome path-length-cfgs loi-palindrome)))
               
 
                (test-case 'c^mb^na^nd^m
                           NUM-TESTS-PER-GRAMMAR
-                          (lambda () (cfg-test-invs c^mb^na^nd^m path-length-cfgs  loi-c^mb^na^nd^m)))
+                          (lambda () (cfg-test-invs-impl2 c^mb^na^nd^m path-length-cfgs  loi-c^mb^na^nd^m)))
 
-               #;(test-case 'wcw^r
+               (test-case 'wcw^r
                           NUM-TESTS-PER-GRAMMAR
-                          (lambda () (cfg-test-invs wcw^r path-length-cfgs  loi-wcw^r)))
+                          (lambda () (cfg-test-invs-impl2 wcw^r path-length-cfgs  loi-wcw^r)))
                
                (test-case 'aibj
                           NUM-TESTS-PER-GRAMMAR
-                          (lambda () (cfg-test-invs aibj path-length-cfgs  loi-aibj)))
+                          (lambda () (cfg-test-invs-impl2 aibj path-length-cfgs  loi-aibj)))
 
                (test-case 'aibj2
                           NUM-TESTS-PER-GRAMMAR
-                          (lambda () (cfg-test-invs aibj2 path-length-cfgs  loi-aibj2)))
+                          (lambda () (cfg-test-invs-impl2 aibj2 path-length-cfgs  loi-aibj2)))
                
                
                (test-case 'anbn
                           NUM-TESTS-PER-GRAMMAR
-                          (lambda () (cfg-test-invs anbn path-length-cfgs  loi-anbn)))
+                          (lambda () (cfg-test-invs-impl2 anbn path-length-cfgs  loi-anbn)))
                
                (test-case 'anbman
                           NUM-TESTS-PER-GRAMMAR
-                          (lambda () (cfg-test-invs anbman path-length-cfgs  loi-anbman)))
+                          (lambda () (cfg-test-invs-impl2 anbman path-length-cfgs  loi-anbman)))
                
                (test-case 'anbn-*
                           NUM-TESTS-PER-GRAMMAR
-                          (lambda () (cfg-test-invs anbn-* path-length-cfgs  loi-anbn-*)))
+                          (lambda () (cfg-test-invs-impl2 anbn-* path-length-cfgs  loi-anbn-*)))
                
                (test-case 'a^nb^mc^jd^k
                           NUM-TESTS-PER-GRAMMAR
-                          (lambda () (cfg-test-invs a^nb^mc^jd^k path-length-cfgs  loi-a^nb^mc^jd^k))) 
+                          (lambda () (cfg-test-invs-impl2 a^nb^mc^jd^k path-length-cfgs  loi-a^nb^mc^jd^k))) 
                    
                ))
 

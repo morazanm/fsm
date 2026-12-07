@@ -251,6 +251,10 @@
                          (let* [(nt-string (symbol->string nt))
                                 (nt-prime (string->symbol (string-append nt-string nt-string)))]
                            (values nt nt-prime))))
+  #;(define prime->nt-ht (for/hasheq ([nt set-nts]) ;<- key is nt & value is prime for that nt
+                         (let* [(nt-string (symbol->string nt))
+                                (nt-prime (string->symbol (string-append nt-string "'")))]
+                           (values nt nt-prime))))
 
   ;(define-struct PDA-rule (source read pop destination push pop-length) #:transparent)
   (define ep-rule (make-PDA-rule 'Q 'EP (list 'EP) 'Q 'ε 1))
@@ -280,6 +284,16 @@
                                                          (PDA-rule-pop-length rule)))))))
 
   (define new-rules (append (list ep-rule) start-state-rule prime-rules terminal-rules pop-prime-rules))
+  (begin (define (PDA-rule->rule rule)
+           (list (list (PDA-rule-source rule) (PDA-rule-read rule) (PDA-rule-pop rule)) (list (PDA-rule-destination rule) (PDA-rule-push rule))))
+         (displayln (sm-graph a-machine))
+         (displayln (sm-graph (make-unchecked-ndpda (sm-states a-machine)
+                                             (sm-sigma a-machine)
+                                             (sm-gamma a-machine)
+                                             (sm-start a-machine)
+                                             (sm-finals a-machine)
+                                             (map PDA-rule->rule new-rules)
+                                             ))))
   ;; (queueof (listof PATH)) (listof PATH) -> (listof PATH)
   ;; Purpose: To return all the paths of the given machine
   ;; Accumulator invariant: paths = list of current paths
@@ -389,7 +403,7 @@
 
 (define MAX-COMP-LENGTH 12)
 
-(define (cfg-test-invs-impl2 a-cfg a-loi)
+(define (cfg-test-invs-impl2 a-cfg max-comp-length a-loi)
   (define a-loi-hash (for/hash ([inv (in-list a-loi)])
                        (values (car inv) (cadr inv))))
 
@@ -397,205 +411,241 @@
   
   ;; turning the cfg into a pda
   (define cfg-machine (cfg->state-pda a-cfg (grammar-start a-cfg)))
+  (define cfg-nts (grammar-nts a-cfg))
+  (define cfg-sigma (grammar-sigma a-cfg))
+
+
+  (define nt-ht (for/hasheq ([nt cfg-nts])
+                  (values nt (set))))
 
   ;; gettng ht of nts and words to test them with
-  (define test-word-ht (apply hash-union
-                              (map (lambda (path) (parse-consumed-input (PATH-word path)
-                                                                        (grammar-nts a-cfg)
-                                                                        (grammar-sigma a-cfg)))
-                                   (get-accepting-paths cfg-machine
-                                                        (grammar-start a-cfg)
-                                                        (list->set (grammar-nts a-cfg))
-                                                        MAX-COMP-LENGTH))
-                              #:combine/key (lambda (k v1 v2) (set-union v1 v2))))
-  
-  ;(displayln test-word-ht)
-  ;;testing each nt in ht with the test words
+  (define test-word-ht #;(apply hash-union
+                                (map (lambda (path) (parse-consumed-input (PATH-word path)
+                                                                          (grammar-nts a-cfg)
+                                                                          (grammar-sigma a-cfg)))
+                                     (get-accepting-paths cfg-machine
+                                                          (grammar-start a-cfg)
+                                                          (list->set (grammar-nts a-cfg))
+                                                          #;MAX-COMP-LENGTH max-comp-length))
+                                #:combine/key (lambda (k v1 v2) (set-union v1 v2)))
+    (foldl (lambda (path-ci cur-ht) (parse-consumed-input (PATH-word path-ci)
+                                                          cfg-nts
+                                                          cfg-sigma
+                                                          cur-ht))
+           nt-ht
+           (get-accepting-paths cfg-machine
+                                (grammar-start a-cfg)
+                                (list->set (grammar-nts a-cfg))
+                                #;MAX-COMP-LENGTH max-comp-length)))
 
-  ;; nt (setof word) -> (listof (list nt (listof word))
-  ;; purpose: to return a list of the nt and the words that fail (returns empty if list of fail words empty
-  (define (test-nt-inv nt sow)
-    (cond [(member nt inv-nts)
-           (define nt-inv (hash-ref a-loi-hash nt (lambda (x) #t)))
-           (define fail-word-set (mutable-set)) ;<- set of all the words that cause the inv to not hold
 
-           ;; every word that the inv doesn't hold for gets put into the set
-           (for ([word (in-set sow)]
-                 #:when (not (nt-inv word)))
-             (set-add! fail-word-set word))
 
-           (define fail-word-list (set->list fail-word-set))
+    ;(displayln test-word-ht)
+    ;;testing each nt in ht with the test words
 
-           (if (empty? fail-word-list)
-               null
-               (list nt fail-word-list))]
-          [else null]))
+    ;; nt (setof word) -> (listof (list nt (listof word))
+    ;; purpose: to return a list of the nt and the words that fail (returns empty if list of fail words empty
+    (define (test-nt-inv nt sow)
+      (cond [(member nt inv-nts)
+             (define nt-inv (hash-ref a-loi-hash nt (lambda (x) #t)))
+             (define fail-word-set (mutable-set)) ;<- set of all the words that cause the inv to not hold
+
+             ;; every word that the inv doesn't hold for gets put into the set
+             (for ([word (in-set sow)]
+                   #:when (not (nt-inv word)))
+               (set-add! fail-word-set word))
+
+             (define fail-word-list (set->list fail-word-set))
+
+             (if (empty? fail-word-list)
+                 null
+                 (list nt fail-word-list))]
+            [else null]))
  
-  (for/list ([(nt sow) (in-hash test-word-ht)]
-             #:do [(define test-result (test-nt-inv nt sow))]
-             #:when (and (not (empty? test-result))
-                         (hash-has-key? a-loi-hash nt)))
-    test-result))
+    (for/list ([(nt sow) (in-hash test-word-ht)]
+               #:do [(define test-result (test-nt-inv nt sow))]
+               #:when (and (not (empty? test-result))
+                           (hash-has-key? a-loi-hash nt)))
+      test-result))
 
 
 
-(define numb>numa
-  (make-cfg '(S A)
-            '(a b)
-            `((S ,ARROW b)
-              (S ,ARROW AbA)
-              (A ,ARROW AaAbA)
-              (A ,ARROW AbAaA)
-              (A ,ARROW ,EMP)
-              (A ,ARROW bA))
-            'S))
+  (define numb>numa
+    (make-cfg '(S A)
+              '(a b)
+              `((S ,ARROW b)
+                (S ,ARROW AbA)
+                (A ,ARROW AaAbA)
+                (A ,ARROW AbAaA)
+                (A ,ARROW ,EMP)
+                (A ,ARROW bA))
+              'S))
 
-#;(cfg-test-invs numb>numa 15 (list (list 'S (lambda (x) #f))
-                                    (list 'A (lambda (x) #f))))
-
-
-;; syntactic categories
-;; S: word is a palindrome
-(define palindrome
-  (make-cfg '(S)
-            '(a b)
-            `((S ,ARROW ,EMP)
-              (S ,ARROW aSa)
-              (S ,ARROW bSb)
-              (S ,ARROW a)
-              (S ,ARROW b))
-            'S))
-
-(define (S-INV w)
-  (equal? w (reverse w)))
+  #;(cfg-test-invs numb>numa 15 (list (list 'S (lambda (x) #f))
+                                      (list 'A (lambda (x) #f))))
 
 
+  ;; syntactic categories
+  ;; S: word is a palindrome
+  (define palindrome
+    (make-cfg '(S)
+              '(a b)
+              `((S ,ARROW ,EMP)
+                (S ,ARROW aSa)
+                (S ,ARROW bSb)
+                (S ,ARROW a)
+                (S ,ARROW b))
+              'S))
 
-;; Syntactic categories
-;; S: word is c^mb^na^nd^m
-;; A: word is b^na^n
-(define c^mb^na^nd^m
-  (make-cfg '(S A)
-            '(a b c d)
-            `((S -> cSd)
-              ;(S -> cAd)
-              (S -> A)
-              (A -> ,EMP)
-              (A -> bAa))
-            'S))
-
-;;unit tests 
-;(check-derive? c^mb^na^nd^m '() '(c d) '(b a) '(c b a d) '(c c b a d d))
-;(check-not-derive? c^mb^na^nd^m '(c) '(a) '(b) '(d) '(c d d) '(a d) '(c b b a d))
-
-;; invariants
-
-;; word -> boolean
-;; purpose: to determine if given word ought to be generated by S
-(define (S-INV-c^mb^na^nd^m w)
-  (let* ([Cs (takef w (λ (x) (eq? 'c x)))]
-         [Bs (takef (drop w (length Cs)) (λ (x) (eq? 'b x)))]
-         [As (takef (drop w (+ (length Bs) (length Cs))) (λ (x) (eq? 'a x)))]
-         [Ds (takef (drop w (+ (length As) (length Bs) (length Cs))) (λ (x) (eq? 'd x)))])
-    (and (append Cs Bs As Ds)
-         (= (length Cs) (length Ds))
-         (= (length Bs) (length As)))))
+  (define (S-INV w)
+    (equal? w (reverse w)))
 
 
-(define (S-INV-c^mb^na^nd^m-buggy w)
-  (let* ([Cs (takef w (λ (x) (eq? 'c x)))]
-         [Bs (takef (drop w (length Cs)) (λ (x) (eq? 'b x)))]
-         [As (takef (drop w (+ (length Bs) (length Cs))) (λ (x) (eq? 'b x)))]
-         [Ds (takef (drop w (+ (length As) (length Bs) (length Cs))) (λ (x) (eq? 'd x)))])
-    (and (append Cs Bs As Ds)
-         (= (length Cs) (length Ds))
-         (= (length Bs) (length As)))))
+
+  ;; Syntactic categories
+  ;; S: word is c^mb^na^nd^m
+  ;; A: word is b^na^n
+  (define c^mb^na^nd^m
+    (make-cfg '(S A)
+              '(a b c d)
+              `((S -> cSd)
+                ;(S -> cAd)
+                (S -> A)
+                (A -> ,EMP)
+                (A -> bAa))
+              'S))
+
+  ;;unit tests 
+  ;(check-derive? c^mb^na^nd^m '() '(c d) '(b a) '(c b a d) '(c c b a d d))
+  ;(check-not-derive? c^mb^na^nd^m '(c) '(a) '(b) '(d) '(c d d) '(a d) '(c b b a d))
+
+  ;; invariants
+
+  ;; word -> boolean
+  ;; purpose: to determine if given word ought to be generated by S
+  (define (S-INV-c^mb^na^nd^m w)
+    (let* ([Cs (takef w (λ (x) (eq? 'c x)))]
+           [Bs (takef (drop w (length Cs)) (λ (x) (eq? 'b x)))]
+           [As (takef (drop w (+ (length Bs) (length Cs))) (λ (x) (eq? 'a x)))]
+           [Ds (takef (drop w (+ (length As) (length Bs) (length Cs))) (λ (x) (eq? 'd x)))])
+      (and (append Cs Bs As Ds)
+           (= (length Cs) (length Ds))
+           (= (length Bs) (length As)))))
+
+
+  (define (S-INV-c^mb^na^nd^m-buggy w)
+    (let* ([Cs (takef w (λ (x) (eq? 'c x)))]
+           [Bs (takef (drop w (length Cs)) (λ (x) (eq? 'b x)))]
+           [As (takef (drop w (+ (length Bs) (length Cs))) (λ (x) (eq? 'b x)))]
+           [Ds (takef (drop w (+ (length As) (length Bs) (length Cs))) (λ (x) (eq? 'd x)))])
+      (and (append Cs Bs As Ds)
+           (= (length Cs) (length Ds))
+           (= (length Bs) (length As)))))
   
 
-;; word -> boolean
-;; purpose: to determine if given word ought to be generated by A
-(define (A-INV-c^mb^na^nd^m w)
-  (let* ([Bs (takef w (λ (x) (eq? 'b x)))]
-         [As (takef (drop w (length Bs)) (λ (x) (eq? 'a x)))])
-    (and (append Bs As)
-         (= (length Bs) (length As)))))
+  ;; word -> boolean
+  ;; purpose: to determine if given word ought to be generated by A
+  (define (A-INV-c^mb^na^nd^m w)
+    (let* ([Bs (takef w (λ (x) (eq? 'b x)))]
+           [As (takef (drop w (length Bs)) (λ (x) (eq? 'a x)))])
+      (and (append Bs As)
+           (= (length Bs) (length As)))))
   
 
 
-;; syntactic categories:
-;; S: word is aibj, where i <= j
-;; A: word has equal num as and bs
-;; B: word is b*
-(define aibj
-  (make-cfg '(S A B)
-            '(a b)
-            `((S -> AB)
-              (A -> aAb)
-              (A -> ,EMP)
-              (B -> bB)
-              (B -> ,EMP))
-            'S))
+  ;; syntactic categories:
+  ;; S: word is aibj, where i <= j
+  ;; A: word has equal num as and bs
+  ;; B: word is b*
+  (define aibj
+    (make-cfg '(S A B)
+              '(a b)
+              `((S -> AB)
+                (A -> aAb)
+                (A -> ,EMP)
+                (B -> bB)
+                (B -> ,EMP))
+              'S))
+
+  (define (S-INV-aibj w)
+    (let [(Bs (filter (λ (x) (eq? 'b x)) w))
+          (As (filter (λ (x) (eq? 'a x)) w))]
+      (and (equal? w (append As Bs))
+           (>= (length Bs) (length As)))))
+
+  (define (A-INV-aibj w)
+    (let [(Bs (filter (λ (x) (eq? 'b x)) w))
+          (As (filter (λ (x) (eq? 'a x)) w))]
+      (and (equal? w (append As Bs))
+           (= (length Bs) (length As)))))
+
+  (define (B-INV-aibj w)
+    (let [(Bs (filter (λ (x) (eq? 'b x)) w))]
+      (equal? w Bs)))
+
+  (define loi-aibj (list (list 'S S-INV-aibj)
+                         (list 'A A-INV-aibj)
+                         (list 'B B-INV-aibj)))
+                       
 
 
-
-
-(define (order-output results)
-  ;; have to get the states of the results
-  (define state-set (mutable-set))
+  (define (order-output results)
+    ;; have to get the states of the results
+    (define state-set (mutable-set))
   
-  (for ([pair (in-list results)])
-    (set-add! state-set (second pair)))  ;<-- adds all the states in the set
+    (for ([pair (in-list results)])
+      (set-add! state-set (second pair)))  ;<-- adds all the states in the set
 
-  ;; making the lists for the states
+    ;; making the lists for the states
   
-  ;; (listof symbol) -> (listof (symbol (listof word)))
-  ;; Purpose: To generate a list of lists of a state and an empty list for each given states
-  (define (build-list-of-states-&-empty-low states)
-    ;; (listof symbol) (listof word)-> (listof (symbol '()))
+    ;; (listof symbol) -> (listof (symbol (listof word)))
     ;; Purpose: To generate a list of lists of a state and an empty list for each given states
-    ;; Accumulator Invariant: accum = list containing a list with the state and an empty list of words
-    (define (build-list-of-states-&-empty-low-helper states accum)
-      (if (null? states) accum
-          (build-list-of-states-&-empty-low-helper (cdr states) (cons (list (car states) '()) accum))))
-    (build-list-of-states-&-empty-low-helper states '()))
+    (define (build-list-of-states-&-empty-low states)
+      ;; (listof symbol) (listof word)-> (listof (symbol '()))
+      ;; Purpose: To generate a list of lists of a state and an empty list for each given states
+      ;; Accumulator Invariant: accum = list containing a list with the state and an empty list of words
+      (define (build-list-of-states-&-empty-low-helper states accum)
+        (if (null? states) accum
+            (build-list-of-states-&-empty-low-helper (cdr states) (cons (list (car states) '()) accum))))
+      (build-list-of-states-&-empty-low-helper states '()))
   
-  (define states-&-empty-low (build-list-of-states-&-empty-low (set->list state-set)))
+    (define states-&-empty-low (build-list-of-states-&-empty-low (set->list state-set)))
 
-  ;; now adding in all the words to the lists
+    ;; now adding in all the words to the lists
 
-  ;; (listof (listof word state)) -> (listof (listof state (listof word)))
-  ;; Purpose: To sort the words to be a list of the state and the words that can possibly reach that state
-  (define (sort-words listof-all-words-&-states)
-    ;; (listof (word state)) -> (listof word)
-    ;; Purpose: To make the given (listof (word state)) into a list of words
-    (define (make-low list-of-words-&-states)
-      ;; (listof (word state)) -> (listof word)
-      ;; Purpose: To make the given (listof (word state)) into a list of words
-      ;; Accumulator Invariant: accum = current list of words for the state
-      (define (make-low-helper list-of-words-&-states accum)
-        (if (null? list-of-words-&-states) accum
-            (make-low-helper (cdr list-of-words-&-states) (cons (car (car list-of-words-&-states)) accum))))
-      (make-low-helper list-of-words-&-states '()))
     ;; (listof (listof word state)) -> (listof (listof state (listof word)))
     ;; Purpose: To sort the words to be a list of the state and the words that can possibly reach that state
-    ;; Accumulator Invairant: accum = list of states with all the possible words in them 
-    (define (sort-words-helper states-&-empty-low accum)
-      (if (null? states-&-empty-low) accum
-          (sort-words-helper (cdr states-&-empty-low)
-                             (cons (list (car (car states-&-empty-low))
-                                         (make-low (remove-duplicates
-                                                    (filter (λ (x) (eq? (car (car states-&-empty-low)) (cadr x)))
-                                                            listof-all-words-&-states)))) accum))))
+    (define (sort-words listof-all-words-&-states)
+      ;; (listof (word state)) -> (listof word)
+      ;; Purpose: To make the given (listof (word state)) into a list of words
+      (define (make-low list-of-words-&-states)
+        ;; (listof (word state)) -> (listof word)
+        ;; Purpose: To make the given (listof (word state)) into a list of words
+        ;; Accumulator Invariant: accum = current list of words for the state
+        (define (make-low-helper list-of-words-&-states accum)
+          (if (null? list-of-words-&-states) accum
+              (make-low-helper (cdr list-of-words-&-states) (cons (car (car list-of-words-&-states)) accum))))
+        (make-low-helper list-of-words-&-states '()))
+      ;; (listof (listof word state)) -> (listof (listof state (listof word)))
+      ;; Purpose: To sort the words to be a list of the state and the words that can possibly reach that state
+      ;; Accumulator Invairant: accum = list of states with all the possible words in them 
+      (define (sort-words-helper states-&-empty-low accum)
+        (if (null? states-&-empty-low) accum
+            (sort-words-helper (cdr states-&-empty-low)
+                               (cons (list (car (car states-&-empty-low))
+                                           (make-low (remove-duplicates
+                                                      (filter (λ (x) (eq? (car (car states-&-empty-low)) (cadr x)))
+                                                              listof-all-words-&-states)))) accum))))
             
-    (sort-words-helper states-&-empty-low '()))
+      (sort-words-helper states-&-empty-low '()))
 
-  (sort-words results))
+    (sort-words results))
 
 
-#;(map order-output (cfg-test-invs c^mb^na^nd^m 15 (list (list 'S S-INV-c^mb^na^nd^m-buggy)
-                                                         (list 'A A-INV-c^mb^na^nd^m)
-                                                         )))
+  #;(map order-output (cfg-test-invs c^mb^na^nd^m 15 (list (list 'S S-INV-c^mb^na^nd^m-buggy)
+                                                           (list 'A A-INV-c^mb^na^nd^m)
+                                                           )))
 
-#;(cfg-test-invs c^mb^na^nd^m 15 (list (list 'S S-INV-c^mb^na^nd^m)
-                                       (list 'A A-INV-c^mb^na^nd^m)
-                                       ))
+  #;(cfg-test-invs c^mb^na^nd^m 15 (list (list 'S S-INV-c^mb^na^nd^m)
+                                         (list 'A A-INV-c^mb^na^nd^m)
+                                         ))
